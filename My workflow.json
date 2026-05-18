@@ -1,0 +1,338 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "tableName": {
+          "__rl": true,
+          "value": "competitor_prices",
+          "mode": "list",
+          "cachedResultName": "competitor_prices"
+        },
+        "additionalFields": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgresTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1d791a85-a048-4eab-a552-6d5e289603cd",
+      "name": "Postgres Trigger",
+      "credentials": {
+        "postgres": {
+          "id": "g4HNw5RNxNnJvdYQ",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Fetch the target webpage raw HTML using n8n's built-in HTTP helper\nconst targetUrl = 'https://news.ycombinator.com/'; // Change this to your competitor's page\nconst response = await this.helpers.request({\n  method: 'GET',\n  url: targetUrl,\n  headers: {\n    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'\n  }\n});\n\nlet rawHtml = response;\n\n// 2. Zero-Cost Clean Layer: Strip scripts, styles, header, footer, and navigation tags \n// This mimics our Python BeautifulSoup logic perfectly, dropping the size by ~85%\nrawHtml = rawHtml.replace(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi, '');\nrawHtml = rawHtml.replace(/<style[^>]*>([\\s\\S]*?)<\\/style>/gi, '');\nrawHtml = rawHtml.replace(/<nav[^>]*>([\\s\\S]*?)<\\/nav>/gi, '');\nrawHtml = rawHtml.replace(/<footer[^>]*>([\\s\\S]*?)<\\/footer>/gi, '');\nrawHtml = rawHtml.replace(/<header[^>]*>([\\s\\S]*?)<\\/header>/gi, '');\n\n// 3. Remove all remaining heavy HTML tag wrappers, leaving just the raw text and labels\nlet cleanedText = rawHtml.replace(/<[^>]*>/g, ' ')\n                         .replace(/\\s+/g, ' ')\n                         .trim();\n\n// Return the text cleanly wrapped for your free Gemini AI node to read next\nreturn [{\n  json: {\n    cleaned_markdown: cleanedText\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "55dcf339-9f80-4e01-bd25-886e530b7183",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"array\",\n  \"items\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"product_name\": { \"type\": \"string\", \"description\": \"The headline title or article name\" },\n      \"price\": { \"type\": \"string\", \"description\": \"The number of points or listed cost value\" },\n      \"billing_cycle\": { \"type\": \"string\", \"description\": \"The time cadence marker like hours ago or monthly\" }\n    },\n    \"required\": [\"product_name\", \"price\"]\n  }\n}",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        480,
+        368
+      ],
+      "id": "7a24bd59-3c1c-464d-8dd6-14eebea485a6",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "options": {
+          "topK": 32
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        256
+      ],
+      "id": "e1a35b27-e107-45ed-b4e3-0c2fbac40a8e",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "neUT1dqrBiHgnX49",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an advanced data extraction agent. Analyze the raw text layout extracted from the target website below:\n\n{{ $json.cleaned_markdown }}\n\nExtract all main items, listings, or plans found in this raw text string. For every distinct item found, capture the primary title/item name, the metric value or numerical score associated with it, and any listed timing or cadence labels (like \"hours ago\" or \"monthly\").\n\nSelf-Healing Directive: Target website designs occasionally change their column styles or wording formats. Focus completely on the underlying text context to find the relevant data grid. Output an array of objects mapping exactly to the structural schema properties provided by your attached parser.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "c929e301-d97a-47fa-ba4f-4a7555440e31",
+      "name": "AI Agent",
+      "executeOnce": false,
+      "alwaysOutputData": false,
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        528
+      ],
+      "id": "0084af3c-0592-4bb9-83ec-d3d9825d57be",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "64dG49YpT7gemtGO",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "competitor_prices",
+          "mode": "list",
+          "cachedResultName": "competitor_prices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ Math.floor(Math.random() * 2000000000) }}",
+            "product_name": "={{ $json.product_name }}",
+            "price": "={{ $json.price }}",
+            "billing_cycle": "={{ $json.billing_cycle }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "product_name",
+              "displayName": "product_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "price",
+              "displayName": "price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "billing_cycle",
+              "displayName": "billing_cycle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scraped_at",
+              "displayName": "scraped_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "check_date",
+              "displayName": "check_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1296,
+        0
+      ],
+      "id": "489961ba-1d82-401c-bff3-6bef6fb12ea9",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "g4HNw5RNxNnJvdYQ",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.first().json.output;\n\nreturn output.map(item => {\n  return {\n    json: {\n      product_name: item.product_name,\n      price: item.price,\n      billing_cycle: item.billing_cycle,\n      scraped_at: new Date().toISOString(),\n      check_date: new Date().toISOString().split('T')[0]\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        144
+      ],
+      "id": "f2b420e9-1b8e-4f86-8ccc-6499de9a5b5a",
+      "name": "Code in JavaScript1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Postgres Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false
+  },
+  "versionId": "2eb97544-546d-43e8-b188-ccdbc3205661",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "217adf5116cc6883f3e10646f881042059458cb451745c998da99a738bc1cb05"
+  },
+  "id": "UJkD77xhNReWjnAx",
+  "tags": []
+}
